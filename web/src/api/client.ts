@@ -15,6 +15,9 @@ export type JobsSummaryOut = Schemas["JobsSummaryOut"];
 export type ModesOut = Schemas["ModesOut"];
 export type BondsOut = Schemas["BondsOut"];
 export type BondOrder = Schemas["BondOrder"];
+export type OrbitalsOut = Schemas["OrbitalsOut"];
+export type OrbitalOut = Schemas["OrbitalOut"];
+export type BasisShell = Schemas["BasisShell"];
 export type Quantity = GridOut["quantity"];
 export type TrendQuantity = TrendsOut["quantity"];
 export type Verdict = StateBrief["verdict"];
@@ -118,6 +121,17 @@ export const useBonds = (structureId: number | null | undefined) =>
     retry: false,
     queryFn: () =>
       unwrap(api.GET("/api/structures/{structure_id}/bonds", {
+        params: { path: { structure_id: structureId as number } },
+      })),
+  });
+
+export const useOrbitals = (structureId: number | null | undefined) =>
+  useQuery({
+    queryKey: ["orbitals", structureId],
+    enabled: structureId != null,
+    retry: false,
+    queryFn: () =>
+      unwrap(api.GET("/api/structures/{structure_id}/orbitals", {
         params: { path: { structure_id: structureId as number } },
       })),
   });

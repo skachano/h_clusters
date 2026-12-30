@@ -103,12 +103,12 @@ services:
     #   docker compose --profile test run --rm -e E2E_STATIC=1 \
     #     -e E2E_BASE_URL=http://web-static:4173/h_clusters/ e2e
 
-  # Learning wiki (wiki/). Live preview: docker compose --profile docs up docs
+  # Learning wiki (wiki/). Started with --profile serve or standalone with --profile docs.
   docs:
     build:
       context: ./wiki
     image: hclust-docs:dev
-    profiles: [docs]
+    profiles: [docs, serve]
     ports:
       - "${DOCS_BIND:-127.0.0.1}:${DOCS_PORT:-8001}:8000"
     volumes:

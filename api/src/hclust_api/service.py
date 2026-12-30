@@ -20,7 +20,7 @@ from hclust.analysis.units import CLUSTER_EV, CORE_EV, FragmentationTree, assign
 from hclust.analysis.verdicts import PROTON, StateAnalysis, StateData, evaluate, load
 from hclust.db import Attempt, Campaign, Job, JobResult, StateRow, Structure, StudyResult
 from hclust.structures import composition
-from hclust.studies import bonds as bond_study
+from hclust.studies import bonds as bond_study, orbitals as orbital_study
 from hclust.units import HARTREE_TO_EV
 
 from hclust_api import schemas
@@ -302,6 +302,27 @@ def bonds(session: Session, structure_id: int) -> schemas.BondsOut | None:
              for kind in ("loewdin", "mayer")}
     atoms = [schemas.AtomProps(**a) for a in row.data.get("atoms", [])]
     return schemas.BondsOut(structure_id=structure_id, method=bond_study.METHOD, atoms=atoms, **pairs)
+
+
+def orbitals(session: Session, structure_id: int) -> schemas.OrbitalsOut | None:
+    """HF/aug-cc-pVTZ molecular orbitals and H basis set from the orbitals study."""
+    row = session.exec(
+        select(StudyResult)
+        .where(StudyResult.study.startswith(f"{orbital_study.STUDY}@"),
+               StudyResult.key == orbital_study.key(structure_id), StudyResult.status == "ok")
+        .order_by(StudyResult.updated_at.desc())
+    ).first()
+    if row is None or not row.data:
+        return None
+    d = row.data
+    return schemas.OrbitalsOut(
+        structure_id=structure_id,
+        method=d.get("method", orbital_study.METHOD),
+        spherical=bool(d.get("spherical", True)),
+        unrestricted=bool(d.get("unrestricted", False)),
+        basis=[schemas.BasisShell(**sh) for sh in d.get("basis", [])],
+        orbitals=[schemas.OrbitalOut(**o) for o in d.get("orbitals", [])],
+    )
 
 
 def modes(session: Session, structure_id: int) -> schemas.ModesOut | None:

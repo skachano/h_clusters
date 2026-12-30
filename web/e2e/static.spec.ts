@@ -10,7 +10,7 @@ function watchMissing(page: Page): string[] {
   const missing: string[] = [];
   page.on("response", (r) => {
     const url = r.url();
-    if (r.status() >= 400 && url.includes("/data/") && !/\/structures\/\d+\/(modes|bonds)\.json$/.test(url))
+    if (r.status() >= 400 && url.includes("/data/") && !/\/structures\/\d+\/(modes|bonds|orbitals)\.json$/.test(url))
       missing.push(`${r.status()} ${url}`);
   });
   return missing;

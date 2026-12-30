@@ -33,11 +33,47 @@ has only two orbitals: the bonding $\sigma_g$ at −0.578 hartree, holding both
 electrons (the HOMO), and the antibonding $\sigma_u$ at +0.670 hartree, empty
 (the LUMO).
 
-**Open shells.** In unrestricted HF (UHF), spin-up and spin-down electrons
-have separate orbitals with separate energies, so there are two HOMOs and two
-LUMOs. For a doublet the highest occupied orbital is the singly occupied one
-(the SOMO). This project takes the highest occupied and the lowest empty
-orbital over both spins.
+### Open shells: $\alpha$, $\beta$, HOMO, and SOMO
+
+In a closed shell every occupied spatial orbital holds two electrons, one
+spin-up ($\alpha$) and one spin-down ($\beta$), so there is one ladder of
+orbitals and one HOMO.
+
+An open shell has more electrons of one spin than the other. Without a
+magnetic field, spin-up and spin-down are symmetric, so by universal
+convention the excess unpaired electrons are placed in **$\alpha$**:
+$N_\alpha > N_\beta$, with $N_\alpha - N_\beta = 2S$ (1 for a doublet, 3 for
+a quartet). In unrestricted HF (UHF), $\alpha$ and $\beta$ electrons feel
+different exchange interactions with those unpaired $\alpha$ electrons, so
+they get two separate ladders of spatial orbitals and energies.
+
+That is why **SOMO** (singly occupied molecular orbital) is distinct from
+**HOMO**, and why it appears only in the $\alpha$ channel:
+
+- **Why SOMO $\neq$ HOMO.** A SOMO is an orbital occupied by an unpaired
+  electron (no opposite-spin partner). A high-spin state can have several
+  SOMOs—a quartet has three (`SOMO`, `SOMO-1`, `SOMO-2`)—while still having
+  paired occupied orbitals underneath them. In the orbital viewer, the
+  unpaired $\alpha$ orbitals are labelled `SOMO` (`SOMO-1`, …), and the
+  highest *paired* orbitals below them are labelled `HOMO (α)` and
+  `HOMO (β)`. (The single `HOMO / LUMO (HF)` summary row in the properties
+  table simply takes the highest occupied and lowest empty orbital across
+  both spins, so for a doublet its `HOMO` energy is usually `SOMO (α)`.)
+- **Why SOMO appears in $\alpha$ and not $\beta$.** Every one of the
+  $N_\beta$ spin-down electrons is paired with a spin-up electron in the
+  $\alpha$ ladder; only the extra $N_\alpha - N_\beta$ spin-up electrons
+  lack a partner. The $\beta$ ladder therefore contains only paired occupied
+  orbitals (`HOMO (β)`, `HOMO-1 (β)`, …) and empty virtuals (`LUMO (β)`, …).
+  For a one-electron species like [H₂⁺](app:s/2/1/2) ($N_\alpha = 1$,
+  $N_\beta = 0$), the $\beta$ channel has no occupied orbitals at all—only
+  virtuals.
+- **Example: [H₆⁺](app:s/6/1/2).** With 5 electrons, the doublet has
+  $N_\alpha = 3, N_\beta = 2$: two paired orbitals (`HOMO-1`, `HOMO`) in
+  each spin channel, plus one `SOMO (α)` at −20.41 eV. Its lowest empty
+  orbital is `LUMO (β)` at −7.91 eV—the empty spin-down slot that would pair
+  with the `SOMO (α)` electron. The quartet [H₆⁺](app:s/6/1/4) has
+  $N_\alpha = 4, N_\beta = 1$: one paired level (`HOMO (α)` / `HOMO (β)`)
+  and three SOMOs (`SOMO-2 (α)`, `SOMO-1 (α)`, `SOMO (α)`).
 
 ### HOMO: the ionization energy (Koopmans' theorem)
 
@@ -188,9 +224,14 @@ anion is below the neutral plus a free electron
   Phase 4).
 - **Verdicts.** A state's reference structure must not be an unbound anion by
   its own HOMO or its geometry job's (`worker/src/hclust/analysis/verdicts.py`).
+- **Orbital shapes.** The `orbitals` study (`worker/src/hclust/studies/orbitals.py`)
+  runs an HF/aug-cc-pVTZ single point on each stored structure and keeps the
+  basis set and MO coefficients for all occupied plus the two lowest virtual
+  orbitals (with $\alpha$ and $\beta$ channels separated for open shells).
 - [Web app](app:): "HOMO / LUMO (HF)" among the properties on each species page, e.g.
-  [H₃⁺](app:s/3/1/1), and the HOMO–LUMO gap across the grid on the
-  [Trends](app:trends) page.
+  [H₃⁺](app:s/3/1/1) or [H₆⁺](app:s/6/1/2), direct volumetric orbital
+  rendering under **Overlay → orbital** in the 3D viewer, and the HOMO–LUMO
+  gap across the grid on the [Trends](app:trends) page.
 
 ## References
 

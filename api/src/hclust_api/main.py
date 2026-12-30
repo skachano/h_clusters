@@ -121,6 +121,13 @@ def create_app(db_path: Path | None = None, jobs_root: Path | None = None) -> Fa
             raise HTTPException(404, "no bond orders computed for this structure")
         return out
 
+    @app.get("/api/structures/{structure_id}/orbitals", response_model=schemas.OrbitalsOut)
+    def structure_orbitals(session: SessionDep, structure_id: int):
+        out = service.orbitals(session, structure_id)
+        if out is None:
+            raise HTTPException(404, "no molecular orbitals computed for this structure")
+        return out
+
     @app.get("/api/jobs/{job_id}", response_model=schemas.JobOut)
     def job(session: SessionDep, request: Request, job_id: int):
         out = service.job_detail(session, job_id, request.app.state.jobs_root)

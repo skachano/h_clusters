@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { fetchApi, useBonds, useModes, useStateDetail, type BondsOut, type Conditions, type StateDetail } from "../api/client";
+import { fetchApi, useBonds, useModes, useOrbitals, useStateDetail, type BondsOut, type Conditions, type StateDetail } from "../api/client";
 import { ConditionSliders, ConditionsBar, Segmented } from "../components/ConditionsBar";
 import { MoleculeViewer } from "../components/MoleculeViewer";
 import { RawFiles } from "../components/RawFiles";
@@ -15,6 +15,7 @@ import { useT, type Key } from "../i18n";
 import { multName, shapeName, verdictLabel } from "../i18n/terms";
 import { atomLabel, atomSummaries } from "../lib/atoms";
 import { HALO_FULL, haloStyle, halos as haloList, type Highlight } from "../lib/halos";
+import { defaultOrbitalIndex, evaluateOrbital, ORBITAL_COLOR } from "../lib/orbitals";
 import { bondStyle, MIN_BOND_ORDER, parseXyz } from "../lib/geometry";
 import type { WikiPage } from "../lib/wiki";
 import { VERDICT_FILL, VERDICT_INK } from "../lib/scales";
@@ -85,11 +86,28 @@ function Detail({ s, stale, conditions, update }: { s: StateDetail; stale: boole
   const t = useT();
   const atomLabels = useMemo(() => atoms?.map((a) => atomLabel(a, t)) ?? null, [atoms, t]);
   const openShell = atoms?.some((a) => a.spin != null) ?? false;
-  const [highlight, setHighlight] = useState<Highlight>("none");
-  const shownHighlight: Highlight = highlight === "spin" && !openShell ? "none" : highlight;
+  const orbitals = useOrbitals(structureId);
+  const hasOrbitals = Boolean(orbitals.data && orbitals.data.orbitals.length > 0);
+  type Overlay = Highlight | "orbital";
+  const [overlay, setOverlay] = useState<Overlay>("none");
+  const [orbitalIdx, setOrbitalIdx] = useState<number>(-1);
+  const [orbitalDensity, setOrbitalDensity] = useState<number>(1);
+  useEffect(() => {
+    setOrbitalIdx(orbitals.data ? defaultOrbitalIndex(orbitals.data.orbitals) : -1);
+  }, [structureId, orbitals.data]);
+  const shownOverlay: Overlay =
+    (overlay === "spin" && !openShell) || (overlay === "orbital" && !hasOrbitals) || ((overlay === "charge" || overlay === "spin") && !atoms)
+      ? "none"
+      : overlay;
   const halos = useMemo(
-    () => (atoms && shownHighlight !== "none" ? haloList(atoms, shownHighlight) : null),
-    [atoms, shownHighlight],
+    () => (atoms && (shownOverlay === "charge" || shownOverlay === "spin") ? haloList(atoms, shownOverlay) : null),
+    [atoms, shownOverlay],
+  );
+  const selectedOrbital =
+    shownOverlay === "orbital" && orbitals.data && orbitalIdx >= 0 ? orbitals.data.orbitals[orbitalIdx] ?? null : null;
+  const orbitalVolume = useMemo(
+    () => (shownXyz && orbitals.data && selectedOrbital ? evaluateOrbital(shownXyz, orbitals.data.basis, selectedOrbital) : null),
+    [shownXyz, orbitals.data, selectedOrbital],
   );
 
   if (!s.structure_id) return <NoStructure s={s} />;
@@ -109,7 +127,8 @@ function Detail({ s, stale, conditions, update }: { s: StateDetail; stale: boole
           </div>
           {shownXyz && (
             <MoleculeViewer xyz={shownXyz} mode={mode} bondOrders={byOrder ? bonds.data!.loewdin : null}
-              atomLabels={atomLabels} halos={halos} label={t("sp.view3d", { name: pretty(s.label) })} />
+              atomLabels={atomLabels} halos={halos} orbital={orbitalVolume} orbitalDensity={orbitalDensity}
+              label={t("sp.view3d", { name: pretty(s.label) })} />
           )}
           {bonds.data && (
             <div className="row" style={{ justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", gap: 10 }}>
@@ -120,14 +139,48 @@ function Detail({ s, stale, conditions, update }: { s: StateDetail; stale: boole
               {byOrder && <BondLegend animating={mode != null} />}
             </div>
           )}
-          {atoms && (
+          {(atoms || hasOrbitals) && (
             <div className="row" style={{ justifyContent: "space-between", alignItems: "end", flexWrap: "wrap", gap: 10 }}>
-              <Segmented label={t("sp.highlight")} value={shownHighlight} onChange={setHighlight} options={[
+              <Segmented<Overlay> label={t("sp.overlay")} value={shownOverlay} onChange={setOverlay} options={[
                 { value: "none", label: t("common.none") },
-                { value: "charge", label: t("sp.charge"), title: t("sp.chargeTitle") },
-                ...(openShell ? [{ value: "spin" as const, label: t("sp.spin"), title: t("sp.spinTitle") }] : []),
+                ...(atoms ? [{ value: "charge" as const, label: t("sp.charge"), title: t("sp.chargeTitle") }] : []),
+                ...(atoms && openShell ? [{ value: "spin" as const, label: t("sp.spin"), title: t("sp.spinTitle") }] : []),
+                ...(hasOrbitals ? [{ value: "orbital" as const, label: t("sp.orbital"), title: t("sp.orbitalTitle") }] : []),
               ]} />
-              {shownHighlight !== "none" && <HaloLegend kind={shownHighlight} animating={mode != null} />}
+              {(shownOverlay === "charge" || shownOverlay === "spin") && <HaloLegend kind={shownOverlay} animating={mode != null} />}
+              {shownOverlay === "orbital" && <OrbitalLegend animating={mode != null} />}
+            </div>
+          )}
+          {shownOverlay === "orbital" && orbitals.data && (
+            <div className="row" style={{ alignItems: "end", flexWrap: "wrap", gap: 12 }}>
+              <div className="control">
+                <label htmlFor="orbital">{t("sp.orbitalSelect", { method: orbitals.data.method })}<WikiLink page="foundations/homo-and-lumo" /></label>
+                <select id="orbital" value={orbitalIdx} onChange={(e) => setOrbitalIdx(Number(e.target.value))}>
+                  {orbitals.data.unrestricted ? (
+                    <>
+                      <optgroup label={t("sp.spinAlpha")}>
+                        {orbitals.data.orbitals.map((o, i) => o.spin === "alpha" && (
+                          <option key={`a-${o.index}`} value={i}>{o.label} ({signed(o.energy_ev, 2, "eV")})</option>
+                        ))}
+                      </optgroup>
+                      <optgroup label={t("sp.spinBeta")}>
+                        {orbitals.data.orbitals.map((o, i) => o.spin === "beta" && (
+                          <option key={`b-${o.index}`} value={i}>{o.label} ({signed(o.energy_ev, 2, "eV")})</option>
+                        ))}
+                      </optgroup>
+                    </>
+                  ) : (
+                    orbitals.data.orbitals.map((o, i) => (
+                      <option key={o.index} value={i}>{o.label} ({signed(o.energy_ev, 2, "eV")})</option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <div className="control">
+                <label htmlFor="orbital-density">{t("sp.orbitalDensity")}</label>
+                <input id="orbital-density" type="range" min={0.3} max={2.5} step={0.1}
+                  value={orbitalDensity} onChange={(e) => setOrbitalDensity(Number(e.target.value))} />
+              </div>
             </div>
           )}
           {modes.data && (
@@ -526,6 +579,24 @@ function HaloLegend({ kind, animating }: { kind: Exclude<Highlight, "none">; ani
       <span className="secondary">
         {t("sp.haloScale", { kind: kind === "charge" ? t("sp.charge") : t("sp.spin"), x: (0.02 * full).toFixed(2) })}
       </span>
+    </figure>
+  );
+}
+
+function OrbitalLegend({ animating }: { animating: boolean }) {
+  const t = useT();
+  if (animating) return <span className="secondary">{t("sp.orbitalPause")}</span>;
+  return (
+    <figure className="row" style={{ gap: 8, alignItems: "center", margin: 0 }} aria-label={t("sp.orbitalLegendAria")}>
+      <figcaption className="secondary">{t("sp.orbitalPhase")}</figcaption>
+      {([["negative", "−"], ["positive", "+"]] as const).map(([sign, sym]) => (
+        <span key={sign} className="row" style={{ gap: 3, alignItems: "center" }}>
+          <svg width="16" height="16" aria-hidden="true">
+            <circle cx="8" cy="8" r="6" fill={`var(${ORBITAL_COLOR[sign]})`} fillOpacity={0.55} />
+          </svg>
+          <span className="secondary">{sym}</span>
+        </span>
+      ))}
     </figure>
   );
 }

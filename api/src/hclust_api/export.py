@@ -124,6 +124,7 @@ class Exporter:
         self.get(f"/api/structures/{structure_id}.xyz")
         self.get(f"/api/structures/{structure_id}/modes")
         self.get(f"/api/structures/{structure_id}/bonds")
+        self.get(f"/api/structures/{structure_id}/orbitals")
 
 
 def pack_outputs(engine, jobs_root: Path, job_ids: set[int], archive: Path) -> dict:

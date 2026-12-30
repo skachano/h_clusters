@@ -289,3 +289,126 @@ def atom_populations(out: str) -> list[dict] | None:
                 atoms[i]["valence"], atoms[i]["free_valence"] = float(m[5]), float(m[7])
     return atoms or None
 
+
+_HEADER_FLOAT_RE = re.compile(r"[+-]?\d+\.\d{5}")
+_COEFF_RE = re.compile(r"[+-]?\d+\.\d{6}")
+_SHELL_L = {"S": 0, "P": 1, "D": 2, "F": 3, "G": 4}
+_MO_ROW = re.compile(r"^\s*(\d+[A-Za-z]+\s+\S+)\s*(.*)$")
+
+
+def basis_set(out: str, element: str = "H") -> list[dict] | None:
+    """Contracted GTO shells for `element` from ORCA's `BASIS SET IN INPUT FORMAT` block
+    (`%output Print[P_Basis] 2 end`). Returns `[{"l": int, "primitives": [[exp, coeff], ...]}]`."""
+    lines = out.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.strip() == "BASIS SET IN INPUT FORMAT"), -1)
+    if start < 0:
+        return None
+    gto_start = next(
+        (i for i in range(start, len(lines)) if lines[i].strip() == f"NewGTO {element}"),
+        -1,
+    )
+    if gto_start < 0:
+        return None
+    shells: list[dict] = []
+    current: dict | None = None
+    for line in lines[gto_start + 1:]:
+        s = line.strip()
+        if not s:
+            continue
+        if s.lower().startswith("end"):
+            break
+        parts = s.split()
+        if len(parts) == 2 and parts[0].upper() in _SHELL_L and parts[1].isdigit():
+            current = {"l": _SHELL_L[parts[0].upper()], "primitives": []}
+            shells.append(current)
+        elif current is not None and len(parts) == 3 and parts[0].isdigit():
+            current["primitives"].append([float(parts[1]), float(parts[2])])
+    return shells or None
+
+
+def molecular_orbitals(out: str) -> dict | None:
+    """Parse the last `MOLECULAR ORBITALS` block (`%output Print[P_MOs] 1 end`).
+
+    Handles both `MOLECULAR ORBITALS (RHF, ROHF)` and `MOLECULAR ORBITALS (UHF)` (where the
+    beta block follows the alpha block by restarting column indices at 0). Uses regex float
+    extraction so adjacent fixed-width negative numbers (e.g. `-0.389969-20.977014`) parse
+    without whitespace.
+    """
+    lines = out.splitlines()
+    heads = [i for i, line in enumerate(lines) if line.strip().startswith("MOLECULAR ORBITALS")]
+    if not heads:
+        return None
+    head = lines[heads[-1]].strip()
+    unrestricted = "(UHF)" in head or "(UKS)" in head
+
+    # Collect per-spin: {orb_index: {"energy_eh": float, "occ": float, "coeffs": list[float]}}
+    spins: dict[str, dict[int, dict]] = {}
+    ao_labels: list[str] = []
+    current_spin = "alpha" if unrestricted else "both"
+    seen_zero = False
+
+    i = heads[-1] + 2  # skip title and dashes
+    while i < len(lines):
+        line = lines[i]
+        stripped = line.strip()
+        if not stripped:
+            i += 1
+            continue
+        tokens = stripped.split()
+        # A column-index header line: all integers, followed by energies, occupations, dashes.
+        if (
+            tokens
+            and all(t.isdigit() for t in tokens)
+            and i + 3 < len(lines)
+            and set(lines[i + 3].strip().replace(" ", "")) == {"-"}
+        ):
+            cols = [int(t) for t in tokens]
+            if unrestricted and cols[0] == 0:
+                if seen_zero:
+                    current_spin = "beta"
+                seen_zero = True
+            energies = [float(x) for x in _HEADER_FLOAT_RE.findall(lines[i + 1])]
+            occs = [float(x) for x in _HEADER_FLOAT_RE.findall(lines[i + 2])]
+            if len(energies) != len(cols) or len(occs) != len(cols):
+                break
+            spin_map = spins.setdefault(current_spin, {})
+            for col, en, occ in zip(cols, energies, occs):
+                spin_map[col] = {"energy_eh": en, "occ": occ, "coeffs": []}
+            i += 4
+            row_idx = 0
+            while i < len(lines):
+                m = _MO_ROW.match(lines[i])
+                if not m:
+                    break
+                label, rest = m[1], m[2]
+                vals = [float(x) for x in _COEFF_RE.findall(rest)]
+                if len(vals) != len(cols):
+                    break
+                if len(ao_labels) <= row_idx:
+                    ao_labels.append(" ".join(label.split()))
+                for col, v in zip(cols, vals):
+                    spin_map[col]["coeffs"].append(v)
+                row_idx += 1
+                i += 1
+            continue
+        # Any non-blank, non-header line terminates the MO block.
+        if spins:
+            break
+        i += 1
+
+    if not spins:
+        return None
+    orbitals: list[dict] = []
+    for spin_name in (("alpha", "beta") if unrestricted else ("both",)):
+        for idx in sorted(spins.get(spin_name, {})):
+            entry = spins[spin_name][idx]
+            orbitals.append({
+                "index": idx,
+                "spin": spin_name,
+                "energy_eh": entry["energy_eh"],
+                "occ": entry["occ"],
+                "coeffs": entry["coeffs"],
+            })
+    return {"unrestricted": unrestricted, "ao_labels": ao_labels, "orbitals": orbitals}
+
+

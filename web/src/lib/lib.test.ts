@@ -9,6 +9,7 @@ import { niceExtent, ticks } from "../components/charts/frame";
 import { atomLabel, atomSummaries } from "./atoms";
 import { translate, type Key } from "../i18n";
 import { haloStyle, halos } from "./halos";
+import { defaultOrbitalIndex, evaluateOrbital, orbitalTransferFn } from "./orbitals";
 import { pretty, signed, species } from "./format";
 import { bondStyle, bonds, parseXyz, project, setBonds } from "./geometry";
 import type { Verdict } from "../api/client";
@@ -201,5 +202,48 @@ describe("wiki links", () => {
     expect(wikiUrl("index", "en", { theme: "dark", base: "/w/" })).toBe("/w/?theme=dark");
     expect(wikiUrl("methods/dft", "en", { theme: null, anchor: "idea", base: "/w/" })).toBe("/w/methods/dft/?theme=auto#idea");
     expect([parseTheme("light"), parseTheme("auto"), parseTheme("blue")]).toEqual(["light", null, undefined]);
+  });
+});
+
+describe("molecular orbitals", () => {
+  const sBasis = [{ l: 0, primitives: [[1.0, 1.0]] }];
+  const h2 = "2\n\nH 0 0 0\nH 0 0 0.74\n";
+
+  it("evaluates H2 bonding (nodeless) and antibonding (antisymmetric) orbitals", () => {
+    const sigma = evaluateOrbital(h2, sBasis, {
+      index: 0, spin: "both", label: "HOMO", energy_ev: -16, occ: 2, coeffs: [0.6, 0.6],
+    }, { gridSize: 25, padding: 2.5 });
+    const sigmaStar = evaluateOrbital(h2, sBasis, {
+      index: 1, spin: "both", label: "LUMO", energy_ev: 2, occ: 0, coeffs: [0.8, -0.8],
+    }, { gridSize: 25, padding: 2.5 });
+    // Bonding orbital is strictly non-negative; antibonding has symmetric + and - lobes.
+    expect(Math.min(...sigma.data)).toBeGreaterThanOrEqual(0);
+    expect(sigma.maxAbs).toBeGreaterThan(0.1);
+    const minStar = Math.min(...sigmaStar.data);
+    const maxStar = Math.max(...sigmaStar.data);
+    expect(minStar).toBeLessThan(-0.1);
+    expect(maxStar).toBeGreaterThan(0.1);
+    expect(Math.abs(minStar + maxStar)).toBeLessThan(1e-4);
+  });
+
+  it("builds a symmetric transfer function with transparent empty space around zero", () => {
+    const tf = orbitalTransferFn(0.3, { positive: "#f00", negative: "#00f" });
+    expect(tf[0].value).toBeCloseTo(-tf[tf.length - 1].value, 9);
+    const zeroBand = tf.filter((s) => s.opacity === 0);
+    expect(zeroBand).toHaveLength(2);
+    expect(zeroBand[0].value).toBeLessThan(0);
+    expect(zeroBand[1].value).toBeGreaterThan(0);
+  });
+
+  it("picks SOMO then HOMO as the default orbital", () => {
+    expect(defaultOrbitalIndex([
+      { index: 0, spin: "both", label: "HOMO-1", energy_ev: -20, occ: 2, coeffs: [] },
+      { index: 1, spin: "both", label: "HOMO", energy_ev: -15, occ: 2, coeffs: [] },
+      { index: 2, spin: "both", label: "LUMO", energy_ev: 2, occ: 0, coeffs: [] },
+    ])).toBe(1);
+    expect(defaultOrbitalIndex([
+      { index: 0, spin: "alpha", label: "HOMO (α)", energy_ev: -20, occ: 1, coeffs: [] },
+      { index: 1, spin: "alpha", label: "SOMO (α)", energy_ev: -12, occ: 1, coeffs: [] },
+    ])).toBe(1);
   });
 });

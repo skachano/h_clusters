@@ -220,6 +220,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/structures/{structure_id}/orbitals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Structure Orbitals */
+        get: operations["structure_orbitals_api_structures__structure_id__orbitals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -304,6 +321,19 @@ export interface components {
             cached: boolean;
             /** Wall S */
             wall_s: number | null;
+        };
+        /** BasisShell */
+        BasisShell: {
+            /**
+             * L
+             * @description angular momentum: 0 = S, 1 = P, 2 = D
+             */
+            l: number;
+            /**
+             * Primitives
+             * @description [exponent (Bohr^-2), contraction coeff] pairs
+             */
+            primitives: number[][];
         };
         /** BenchmarkOut */
         BenchmarkOut: {
@@ -612,6 +642,66 @@ export interface components {
              * @description (n_vib, n_atoms, 3), Cartesian displacements
              */
             modes: number[][][];
+        };
+        /** OrbitalOut */
+        OrbitalOut: {
+            /**
+             * Index
+             * @description 0-based MO index within its spin channel
+             */
+            index: number;
+            /**
+             * Spin
+             * @enum {string}
+             */
+            spin: "both" | "alpha" | "beta";
+            /**
+             * Label
+             * @description e.g. 'HOMO', 'LUMO', 'SOMO (α)', 'LUMO (β)'
+             */
+            label: string;
+            /**
+             * Energy Ev
+             * @description orbital energy in eV
+             */
+            energy_ev: number;
+            /**
+             * Occ
+             * @description occupation number (0, 1, or 2)
+             */
+            occ: number;
+            /**
+             * Coeffs
+             * @description AO expansion coefficients in ORCA atom/shell spherical order
+             */
+            coeffs: number[];
+        };
+        /** OrbitalsOut */
+        OrbitalsOut: {
+            /** Structure Id */
+            structure_id: number;
+            /** Method */
+            method: string;
+            /**
+             * Spherical
+             * @description true: spherical harmonic basis (5d)
+             */
+            spherical: boolean;
+            /**
+             * Unrestricted
+             * @description true: separate alpha and beta spin channels
+             */
+            unrestricted: boolean;
+            /**
+             * Basis
+             * @description contracted H basis shells shared by every atom
+             */
+            basis: components["schemas"]["BasisShell"][];
+            /**
+             * Orbitals
+             * @description all occupied plus lowest virtual orbitals
+             */
+            orbitals: components["schemas"]["OrbitalOut"][];
         };
         /** StageSummary */
         StageSummary: {
@@ -1320,6 +1410,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BondsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    structure_orbitals_api_structures__structure_id__orbitals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                structure_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrbitalsOut"];
                 };
             };
             /** @description Validation Error */

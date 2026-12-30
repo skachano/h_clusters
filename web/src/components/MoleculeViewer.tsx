@@ -2,9 +2,10 @@
 // distance (sticks) or, when bond orders are given, as one cylinder per bond whose thickness
 // and opacity follow its order.
 import { useEffect, useRef } from "react";
-import { createViewer, type GLViewer, type Label } from "3dmol";
+import { createViewer, VolumeData, type GLViewer, type Label } from "3dmol";
 import type { BondOrder } from "../api/client";
 import type { Halo } from "../lib/halos";
+import { ORBITAL_COLOR, orbitalTransferFn, type OrbitalVolume } from "../lib/orbitals";
 import { bondStyle, inFrame, parseXyz, principalFrame, setBonds } from "../lib/geometry";
 import { useThemeVersion } from "../lib/theme";
 import { useT } from "../i18n";
@@ -77,13 +78,17 @@ function cornerLabel(text: string) {
   };
 }
 
-export function MoleculeViewer({ xyz, mode, bondOrders, atomLabels, halos, height = 340, label }: {
+export function MoleculeViewer({ xyz, mode, bondOrders, atomLabels, halos, orbital, orbitalDensity = 1, height = 340, label }: {
   xyz: string; mode?: number[][] | null; height?: number; label: string;
   /** Hover text per atom, in XYZ order. */
   atomLabels?: string[] | null;
   /** Charge or spin halos; null = no highlight. While highlighting, atoms turn neutral grey
    * so only the halos carry colour. Not drawn while a mode animates (shapes do not move). */
   halos?: Halo[] | null;
+  /** Evaluated MO volumetric grid in principalFrame; null = no orbital. */
+  orbital?: OrbitalVolume | null;
+  /** Density/opacity multiplier for volumetric orbital rendering (default 1). */
+  orbitalDensity?: number;
   /** Draw these instead of distance bonds (ignored while a mode animates: shapes do not move). */
   bondOrders?: BondOrder[] | null;
 }) {
@@ -118,7 +123,8 @@ export function MoleculeViewer({ xyz, mode, bondOrders, atomLabels, halos, heigh
     v.clear();
     const model = v.addModel(xyzWithMode(xyz, mode ?? null), "xyz", { assignBonds: false });
     const atoms = model.selectedAtoms({});
-    const atom = halos ? cssVar("--text-muted", "#898781") : cssVar("--series-1", "#2a78d6");
+    const showOrbital = Boolean(orbital && !mode);
+    const atom = halos || showOrbital ? cssVar("--text-muted", "#898781") : cssVar("--series-1", "#2a78d6");
     const byOrder = bondOrders && !mode;
     if (byOrder) {
       setBonds(atoms, "0\n\n"); // no sticks: every bond is a cylinder below
@@ -153,7 +159,7 @@ export function MoleculeViewer({ xyz, mode, bondOrders, atomLabels, halos, heigh
       const bond = cssVar("--axis", "#c3c2b7");
       v.setStyle({}, { sphere: { scale: 0.22, color: atom }, stick: { radius: 0.07, color: bond } });
     }
-    if (halos && !mode) {
+    if (halos && !mode && !showOrbital) {
       for (const h of halos) {
         const a = atoms[h.i];
         if (!a) continue;
@@ -181,10 +187,32 @@ export function MoleculeViewer({ xyz, mode, bondOrders, atomLabels, halos, heigh
       model.vibrate(16, 0.6, true);
       v.animate({ loop: "backAndForth", interval: 45 });
     }
+    // Zoom to the molecule BEFORE adding the volumetric box so its wide padding doesn't zoom out.
     v.zoomTo();
     v.zoom(0.85 * smallZoom(xyz));
+    if (showOrbital && orbital && orbital.maxAbs > 0) {
+      const vol = new VolumeData("", "");
+      vol.data = orbital.data;
+      vol.size = { ...orbital.size };
+      vol.origin = { ...orbital.origin };
+      vol.unit = { ...orbital.unit };
+      vol.matrix = null;
+      const transferfn = orbitalTransferFn(
+        orbital.maxAbs,
+        {
+          positive: cssVar(ORBITAL_COLOR.positive, "#b44530"),
+          negative: cssVar(ORBITAL_COLOR.negative, "#2a78d6"),
+        },
+        orbitalDensity,
+      );
+      try {
+        v.addVolumetricRender(vol, { transferfn, subsamples: 4 });
+      } catch {
+        // Ignore on headless/WebGL1 contexts without sampler3D support.
+      }
+    }
     v.render();
-  }, [xyz, mode, bondOrders, atomLabels, halos, themeVersion, t]);
+  }, [xyz, mode, bondOrders, atomLabels, halos, orbital, orbitalDensity, themeVersion, t]);
 
   return (
     <div

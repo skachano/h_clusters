@@ -162,6 +162,29 @@ class BondsOut(BaseModel):
     atoms: list[AtomProps] = Field(description="per atom, in the order of the structure's XYZ")
 
 
+class BasisShell(BaseModel):
+    l: int = Field(description="angular momentum: 0 = S, 1 = P, 2 = D")
+    primitives: list[list[float]] = Field(description="[exponent (Bohr^-2), contraction coeff] pairs")
+
+
+class OrbitalOut(BaseModel):
+    index: int = Field(description="0-based MO index within its spin channel")
+    spin: Literal["both", "alpha", "beta"]
+    label: str = Field(description="e.g. 'HOMO', 'LUMO', 'SOMO (α)', 'LUMO (β)'")
+    energy_ev: float = Field(description="orbital energy in eV")
+    occ: float = Field(description="occupation number (0, 1, or 2)")
+    coeffs: list[float] = Field(description="AO expansion coefficients in ORCA atom/shell spherical order")
+
+
+class OrbitalsOut(BaseModel):
+    structure_id: int
+    method: str
+    spherical: bool = Field(description="true: spherical harmonic basis (5d)")
+    unrestricted: bool = Field(description="true: separate alpha and beta spin channels")
+    basis: list[BasisShell] = Field(description="contracted H basis shells shared by every atom")
+    orbitals: list[OrbitalOut] = Field(description="all occupied plus lowest virtual orbitals")
+
+
 class TrendPoint(BaseModel):
     m: int
     value: float | None
